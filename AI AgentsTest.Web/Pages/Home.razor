@@ -1,0 +1,336 @@
+﻿@page "/"
+@using AI_AgentsTest.Web.Models
+@using AI_AgentsTest.Web.Services
+@inject FinanceApiService ApiService
+
+<PageTitle>Personal Finance Coach</PageTitle>
+
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <h1 class="mb-4">💰 Personal Finance Coach</h1>
+            <p class="lead">Порівняння Single-Agent vs Multi-Agent архітектури</p>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Ваше питання</h5>
+                    <div class="mb-3">
+                        <textarea class="form-control" 
+                                  rows="3" 
+                                  @bind="userQuery" 
+                                  placeholder="Наприклад: Скільки я витратив на каву минулого тижня?"
+                                  disabled="@isProcessing"></textarea>
+                    </div>
+                    <button class="btn btn-primary btn-lg" 
+                            @onclick="ProcessQuery" 
+                            disabled="@(isProcessing || string.IsNullOrWhiteSpace(userQuery))">
+                        @if (isProcessing)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                            <span>Обробка...</span>
+                        }
+                        else
+                        {
+                            <span>Запитати</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (singleResponse != null || multiResponse != null)
+    {
+        <div class="row">
+            <!-- Single Agent Response -->
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0">Single-Agent Baseline</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (singleResponse != null)
+                        {
+                            <div class="mb-3">
+                                <h6>Відповідь:</h6>
+                                <div class="alert alert-light" style="white-space: pre-wrap;">@singleResponse.Answer</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <h6>Метрики:</h6>
+                                <table class="table table-sm">
+                                    <tbody>
+                                        <tr>
+                                            <td><strong>Latency:</strong></td>
+                                            <td>@singleResponse.Trace.LatencyMs ms</td>
+                                        </tr>
+                                        <tr>
+                                            <td><strong>Tokens:</strong></td>
+                                            <td>@singleResponse.Trace.TotalTokens</td>
+                                        </tr>
+                                        <tr>
+                                            <td><strong>Cost:</strong></td>
+                                            <td>$@singleResponse.Trace.CostUsd.ToString("F4")</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => showSingleTrace = !showSingleTrace">
+                                    @(showSingleTrace ? "▼" : "▶") Trace Details
+                                </button>
+                                @if (showSingleTrace)
+                                {
+                                    <div class="mt-2">
+                                        <h6>Agent Calls (@singleResponse.Trace.AgentCalls.Count):</h6>
+                                        @foreach (var agent in singleResponse.Trace.AgentCalls)
+                                        {
+                                            <div class="badge bg-secondary me-1 mb-1">
+                                                @agent.AgentName: @agent.LatencyMs ms, @agent.Tokens tokens, $@agent.Cost.ToString("F4")
+                                            </div>
+                                        }
+
+                                        @if (singleResponse.Trace.ToolCalls.Any())
+                                        {
+                                            <h6 class="mt-3">Tool Calls (@singleResponse.Trace.ToolCalls.Count):</h6>
+                                            @foreach (var tool in singleResponse.Trace.ToolCalls)
+                                            {
+                                                <div class="badge bg-success me-1 mb-1">@tool.ToolName</div>
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center text-muted">
+                                <div class="spinner-border" role="status"></div>
+                                <p class="mt-2">Обробка запиту...</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Multi Agent Response -->
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0">Multi-Agent Crew</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (multiResponse != null)
+                        {
+                            <div class="mb-3">
+                                <h6>Відповідь:</h6>
+                                <div class="alert alert-light" style="white-space: pre-wrap;">@multiResponse.Answer</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <h6>Метрики:</h6>
+                                <table class="table table-sm">
+                                    <tbody>
+                                        <tr>
+                                            <td><strong>Latency:</strong></td>
+                                            <td>@multiResponse.Trace.LatencyMs ms</td>
+                                        </tr>
+                                        <tr>
+                                            <td><strong>Tokens:</strong></td>
+                                            <td>@multiResponse.Trace.TotalTokens</td>
+                                        </tr>
+                                        <tr>
+                                            <td><strong>Cost:</strong></td>
+                                            <td>$@multiResponse.Trace.CostUsd.ToString("F4")</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => showMultiTrace = !showMultiTrace">
+                                    @(showMultiTrace ? "▼" : "▶") Trace Details
+                                </button>
+                                @if (showMultiTrace)
+                                {
+                                    <div class="mt-2">
+                                        <h6>Agent Workflow (@multiResponse.Trace.AgentCalls.Count agents):</h6>
+                                        @foreach (var agent in multiResponse.Trace.AgentCalls.OrderBy(a => a.Timestamp))
+                                        {
+                                            <div class="card mb-2">
+                                                <div class="card-body p-2">
+                                                    <strong>@agent.AgentName</strong><br/>
+                                                    <small>Latency: @agent.LatencyMs ms | Tokens: @agent.Tokens | Cost: $@agent.Cost.ToString("F4")</small>
+                                                </div>
+                                            </div>
+                                        }
+
+                                        @if (multiResponse.Trace.ToolCalls.Any())
+                                        {
+                                            <h6 class="mt-3">Tool Calls (@multiResponse.Trace.ToolCalls.Count):</h6>
+                                            @foreach (var tool in multiResponse.Trace.ToolCalls)
+                                            {
+                                                <div class="badge bg-success me-1 mb-1">@tool.ToolName</div>
+                                            }
+                                        }
+
+                                        @if (multiResponse.Trace.CostBreakdownByAgent.Any())
+                                        {
+                                            <h6 class="mt-3">Cost Breakdown:</h6>
+                                            @foreach (var kvp in multiResponse.Trace.CostBreakdownByAgent)
+                                            {
+                                                <small>@kvp.Key: $@kvp.Value.ToString("F4")</small><br/>
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center text-muted">
+                                <div class="spinner-border" role="status"></div>
+                                <p class="mt-2">Обробка запиту...</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comparison Summary -->
+        @if (singleResponse != null && multiResponse != null)
+        {
+            <div class="row">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header bg-warning">
+                            <h5 class="mb-0">Порівняння</h5>
+                        </div>
+                        <div class="card-body">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Метрика</th>
+                                        <th>Single-Agent</th>
+                                        <th>Multi-Agent</th>
+                                        <th>Різниця</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Latency (ms)</td>
+                                        <td>@singleResponse.Trace.LatencyMs</td>
+                                        <td>@multiResponse.Trace.LatencyMs</td>
+                                        <td class="@(multiResponse.Trace.LatencyMs > singleResponse.Trace.LatencyMs ? "text-danger" : "text-success")">
+                                            @((multiResponse.Trace.LatencyMs - singleResponse.Trace.LatencyMs > 0 ? "+" : ""))@(multiResponse.Trace.LatencyMs - singleResponse.Trace.LatencyMs)
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>Tokens</td>
+                                        <td>@singleResponse.Trace.TotalTokens</td>
+                                        <td>@multiResponse.Trace.TotalTokens</td>
+                                        <td class="@(multiResponse.Trace.TotalTokens > singleResponse.Trace.TotalTokens ? "text-danger" : "text-success")">
+                                            @((multiResponse.Trace.TotalTokens - singleResponse.Trace.TotalTokens > 0 ? "+" : ""))@(multiResponse.Trace.TotalTokens - singleResponse.Trace.TotalTokens)
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>Cost (USD)</td>
+                                        <td>$@singleResponse.Trace.CostUsd.ToString("F4")</td>
+                                        <td>$@multiResponse.Trace.CostUsd.ToString("F4")</td>
+                                        <td class="@(multiResponse.Trace.CostUsd > singleResponse.Trace.CostUsd ? "text-danger" : "text-success")">
+                                            @((multiResponse.Trace.CostUsd - singleResponse.Trace.CostUsd > 0 ? "+$" : "$"))@Math.Abs(multiResponse.Trace.CostUsd - singleResponse.Trace.CostUsd).ToString("F4")
+                                        </td>
+                                    </tr>
+
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Приклади запитів</h5>
+                </div>
+                <div class="card-body">
+                    <h6>Статистика:</h6>
+                    <ul>
+                        <li><a href="#" @onclick='() => SetQuery("Скільки я витратив на каву минулого тижня?")'>Скільки я витратив на каву минулого тижня?</a></li>
+                        <li><a href="#" @onclick='() => SetQuery("Топ-5 категорій витрат за червень?")'>Топ-5 категорій витрат за червень?</a></li>
+                        <li><a href="#" @onclick='() => SetQuery("Які у мене підписки та скільки вони коштують?")'>Які у мене підписки та скільки вони коштують?</a></li>
+                    </ul>
+
+                    <h6>Поради:</h6>
+                    <ul>
+                        <li><a href="#" @onclick='() => SetQuery("Де можна зекономити $200 цього місяця?")'>Де можна зекономити $200 цього місяця?</a></li>
+                        <li><a href="#" @onclick='() => SetQuery("На які підписки витрачається найбільше та чи всі вони необхідні?")'>На які підписки витрачається найбільше та чи всі вони необхідні?</a></li>
+                        <li><a href="#" @onclick='() => SetQuery("Скільки я витрачаю на доставку їжі пізно ввечері?")'>Скільки я витрачаю на доставку їжі пізно ввечері?</a></li>
+                    </ul>
+
+                    <h6>Аналіз:</h6>
+                    <ul>
+                        <li><a href="#" @onclick='() => SetQuery("Порівняти витрати поточного місяця з минулим")'>Порівняти витрати поточного місяця з минулим</a></li>
+                        <li><a href="#" @onclick='() => SetQuery("Чи є у мене підозрілі транзакції?")'>Чи є у мене підозрілі транзакції?</a></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string userQuery = string.Empty;
+    private bool isProcessing = false;
+    private QueryResponse? singleResponse;
+    private QueryResponse? multiResponse;
+    private bool showSingleTrace = false;
+    private bool showMultiTrace = false;
+
+    private async Task ProcessQuery()
+    {
+        if (string.IsNullOrWhiteSpace(userQuery))
+            return;
+
+        isProcessing = true;
+        singleResponse = null;
+        multiResponse = null;
+        showSingleTrace = false;
+        showMultiTrace = false;
+        StateHasChanged();
+
+        try
+        {
+            // Process both in parallel
+            var singleTask = ApiService.QuerySingleAgentAsync(userQuery);
+            var multiTask = ApiService.QueryMultiAgentAsync(userQuery);
+
+            await Task.WhenAll(singleTask, multiTask);
+
+            singleResponse = await singleTask;
+            multiResponse = await multiTask;
+        }
+        finally
+        {
+            isProcessing = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SetQuery(string query)
+    {
+        userQuery = query;
+        StateHasChanged();
+    }
+}
+

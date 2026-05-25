@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="AI AgentsTest.ApiService/AI AgentsTest.ApiService.csproj" />
+  <Project Path="AI AgentsTest.AppHost/AI AgentsTest.AppHost.csproj" />
+  <Project Path="AI AgentsTest.ServiceDefaults/AI AgentsTest.ServiceDefaults.csproj" />
+  <Project Path="AI AgentsTest.Web/AI AgentsTest.Web.csproj" />
+  <Project Path="ConsoleApp/ConsoleApp.csproj" Id="857f98f7-52f6-4a6d-8463-e4e7d243e486" />
+  <Project Path="WebApplication1/WebApplication1.csproj" Id="c498c96f-0fb3-43ed-9d90-47d9eb367a03" />
+</Solution>

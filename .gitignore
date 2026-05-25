@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+.git/
+appsettings.Development.json
+appsettings.Production.json
+.azure
+ReadMe.txt
